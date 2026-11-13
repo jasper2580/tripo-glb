@@ -1,0 +1,12 @@
+{
+  "name": "tripo-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "手机端一键 Tripo3D 分享链接 -> 3D 预览 / GLB 导出工具",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

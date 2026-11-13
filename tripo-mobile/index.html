@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b111a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Tripo 随手看 · 手机 3D 工具</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" type="image/png" href="./icon-192.png">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d141e'/%3E%3Cpath d='M32 9l21 23-21 23L11 32z' fill='none' stroke='%2346e0c0' stroke-width='3'/%3E%3Cpath d='M32 20l12 12-12 12-12-12z' fill='none' stroke='%237c9cff' stroke-width='2.5'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./app.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js" } }
+</script>
+</head>
+<body>
+<div class="app">
+
+  <!-- 全屏 3D 舞台 -->
+  <div class="stage bg-dark" id="stage">
+    <canvas id="gl"></canvas>
+    <div class="vignette"></div>
+    <div class="empty-state" id="emptyState">
+      <div class="empty-ico">◇</div>
+      <div class="empty-title">粘贴 Tripo3D 分享链接</div>
+      <div class="empty-sub">支持分享链接、模型 ID 或 .glb 直链</div>
+      <button class="empty-demo" id="btnEmptyDemo">① 试试示例模型</button>
+    </div>
+  </div>
+
+  <!-- 顶栏 -->
+  <header class="topbar">
+    <button class="hamburger" id="btnMenu" aria-label="打开菜单" aria-expanded="false" aria-controls="sidebar">
+      <span></span><span></span><span></span>
+    </button>
+    <div class="brand">
+      <div class="logo"><i></i><i></i></div>
+      <div class="brand-txt"><b>Tripo 随手看</b><span>分享链接 → 3D 预览 / 导出</span></div>
+    </div>
+    <div class="net-badge" id="netBadge"><i></i><span>检测中</span></div>
+  </header>
+
+  <!-- 输入卡 -->
+  <div class="input-card" id="inputCard">
+    <div class="input-row">
+      <input id="shareInput" type="text" inputmode="url" autocomplete="off" autocapitalize="off"
+             enterkeyhint="go" spellcheck="false" placeholder="粘贴 Tripo3D 分享链接或模型 ID">
+      <button class="mini-btn" id="btnPaste" title="从剪贴板粘贴">粘贴</button>
+      <button class="go-btn" id="btnGo">解析</button>
+    </div>
+    <div class="quick-row">
+      <button class="quick" id="btnDemo">① 试试示例模型</button>
+      <div class="quick-actions">
+        <button class="quick" id="btnClear">清空</button>
+        <button class="collapse-btn" id="btnCollapse" title="收起输入区" aria-label="收起输入区">
+          <svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="compact-bar" id="compactBar">
+      <span class="compact-dot"></span>
+      <div class="compact-name" id="compactName">Tripo 随手看</div>
+      <button class="expand-btn" id="btnExpand">展开</button>
+    </div>
+  </div>
+
+  <!-- 模型信息浮层 -->
+  <div class="info-float" id="infoFloat" hidden>
+    <div class="info-title" id="infoTitle">—</div>
+    <div class="info-meta" id="infoMeta">—</div>
+  </div>
+
+  <!-- 舞台右下角提示 -->
+  <div class="gesture-hint" id="gestureHint" hidden>单指旋转 · 双指缩放</div>
+
+  <!-- 加载遮罩 -->
+  <div class="loading" id="loading" hidden>
+    <div class="loading-box">
+      <div class="spinner"></div>
+      <div class="loading-title" id="loadingTitle">处理中…</div>
+      <div class="loading-bar"><i id="loadingBar"></i></div>
+      <div class="loading-pct" id="loadingPct">0%</div>
+      <div class="loading-sub" id="loadingSub">请稍候</div>
+    </div>
+  </div>
+
+  <!-- 汉堡侧边栏 -->
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <aside class="sidebar" id="sidebar" aria-hidden="true" aria-label="主导航">
+    <div class="sidebar-head">
+      <div class="logo"><i></i><i></i></div>
+      <div class="sidebar-brand"><b>Tripo 随手看</b><span>分享链接 → 3D 预览 / 导出</span></div>
+    </div>
+    <nav class="sidebar-nav" id="sidebarNav">
+      <button class="snav active" data-pane="view"><svg viewBox="0 0 24 24"><path d="M12 3 3 8l9 5 9-5-9-5ZM3 12l9 5 9-5M3 16l9 5 9-5"/></svg><span class="snav-txt">预览控制</span><span class="snav-arrow">›</span></button>
+      <button class="snav" data-pane="export"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg><span class="snav-txt">导出与分享</span><span class="snav-arrow">›</span></button>
+      <button class="snav" data-pane="history"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5M12 7v5l3 2"/></svg><span class="snav-txt">历史记录</span><span class="snav-arrow">›</span></button>
+      <button class="snav" data-pane="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1-2.8 2.8-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5v.2h-4v-.2a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1L4.4 17l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3v-4h.2a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8L4.3 7 7.1 4.2l.1.1a1.6 1.6 0 0 0 1.8.3 1.6 1.6 0 0 0 1-1.5V3h4v.2a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1L19.8 7l-.1.1a1.6 1.6 0 0 0-.3 1.8 1.6 1.6 0 0 0 1.5 1h.2v4h-.2a1.6 1.6 0 0 0-1.5 1Z"/></svg><span class="snav-txt">设置</span><span class="snav-arrow">›</span></button>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="sidebar-net" id="sidebarNet">网络通道检测中…</div>
+      <p class="sidebar-ver">v1.0 · 手机 3D 工具 · 全部本地处理</p>
+    </div>
+  </aside>
+
+  <!-- 底部抽屉 -->
+  <div class="sheet-backdrop" id="sheetBackdrop" hidden></div>
+  <section class="sheet" id="sheet" aria-hidden="true">
+    <div class="sheet-handle" id="sheetHandle"></div>
+    <div class="sheet-scroll">
+
+      <!-- 预览控制 -->
+      <div class="pane active" data-pane="view">
+        <h3>预览控制</h3>
+
+        <div class="model-stats" id="modelStats">
+          <div class="mstat"><b id="stV">—</b><span>顶点</span></div>
+          <div class="mstat"><b id="stT">—</b><span>三角面</span></div>
+          <div class="mstat"><b id="stM">—</b><span>材质</span></div>
+          <div class="mstat"><b id="stX">—</b><span>贴图</span></div>
+        </div>
+
+        <div class="label">视角</div>
+        <div class="seg" id="viewSeg">
+          <button class="active" data-view="reset">重置</button>
+          <button data-view="front">正面</button>
+          <button data-view="side">侧面</button>
+          <button data-view="top">顶部</button>
+        </div>
+
+        <div class="label">旋转</div>
+        <div class="ctl-row"><span>自动旋转</span><label class="switch"><input type="checkbox" id="tgRotate" checked><i></i></label></div>
+        <div class="slider-wrap"><span>旋转速度 <b id="spdVal">0.70</b></span><input type="range" id="rgSpeed" min="0.2" max="3" step="0.1" value="0.7"></div>
+
+        <div class="label">显示</div>
+        <div class="ctl-row"><span>线框模式</span><label class="switch"><input type="checkbox" id="tgWire"><i></i></label></div>
+        <div class="ctl-row"><span>半透明 (X光)</span><label class="switch"><input type="checkbox" id="tgXray"><i></i></label></div>
+        <div class="ctl-row"><span>边线高亮</span><label class="switch"><input type="checkbox" id="tgEdges"><i></i></label></div>
+        <div class="ctl-row"><span>地面网格</span><label class="switch"><input type="checkbox" id="tgGrid" checked><i></i></label></div>
+
+        <div class="label">光照与背景</div>
+        <div class="slider-wrap"><span>曝光亮度 <b id="expVal">1.00</b></span><input type="range" id="rgExposure" min="0.3" max="2.2" step="0.05" value="1"></div>
+        <div class="slider-wrap"><span>光照强度 <b id="lightVal">1.0</b></span><input type="range" id="rgLight" min="0.3" max="2.2" step="0.1" value="1"></div>
+        <div class="label">背景</div>
+        <div class="seg" id="bgSeg">
+          <button class="active" data-bg="dark">深邃</button><button data-bg="grad">星云</button><button data-bg="light">明亮</button>
+        </div>
+      </div>
+
+      <!-- 导出 -->
+      <div class="pane" data-pane="export">
+        <h3>导出与分享</h3>
+        <p class="note">模型已在浏览器内加载，所有导出都在本机完成，不上传任何文件。</p>
+        <button class="action primary" id="btnExportPlain">
+          <div class="act-icon">◇</div><div class="act-txt"><b>通用标准 GLB</b><span>零扩展 · Blender / 任意查看器可开 · 浏览器内转换</span></div>
+        </button>
+        <button class="action" id="btnExportFast">
+          <div class="act-icon">◈</div><div class="act-txt"><b>轻量 GLB（原始）</b><span>约 13 MB · 需支持 meshopt 的查看器 · 最快</span></div>
+        </button>
+        <div class="grid2">
+          <button class="action small" id="btnShot"><div class="act-icon">▣</div><div class="act-txt"><b>保存预览图</b><span>PNG</span></div></button>
+          <button class="action small" id="btnShare"><div class="act-icon">↗</div><div class="act-txt"><b>系统分享</b><span>分享文件或链接</span></div></button>
+          <button class="action small" id="btnCopyUrl"><div class="act-icon">⧉</div><div class="act-txt"><b>复制模型直链</b><span>GLB 地址</span></div></button>
+          <button class="action small" id="btnCopyShare"><div class="act-icon">⧉</div><div class="act-txt"><b>复制分享链接</b><span>原始页面</span></div></button>
+        </div>
+        <p class="note small" id="exportNote">提示：若点击下载后没有反应（多见于 App 内嵌网页），请改用「系统分享」保存文件；iOS 也可长按文件选择存储。</p>
+      </div>
+
+      <!-- 历史 -->
+      <div class="pane" data-pane="history">
+        <h3>最近解析 <button class="link-btn" id="btnClearHistory">清空</button></h3>
+        <div id="historyList" class="history-list"><p class="empty">还没有记录。解析一个分享链接后会自动保存。</p></div>
+      </div>
+
+      <!-- 设置 -->
+      <div class="pane" data-pane="settings">
+        <h3>网络通道</h3>
+        <p class="note">Tripo3D 详情接口不允许浏览器跨域直连，需要一个轻量代理只转发几 KB 的 JSON；模型文件本身由 CDN 直接发到你的手机，不经过代理。</p>
+        <div class="net-status" id="netStatus">正在检测…</div>
+        <div class="label">代理地址（留空 = 同源 /api/）</div>
+        <input class="full-input" id="proxyBase" type="text" inputmode="url" autocomplete="off" spellcheck="false"
+               placeholder="/api/  或  https://域名/proxy.php?action=">
+        <div class="grid2 tight">
+          <button class="wide-btn ghost" id="btnTestProxy">测试通道</button>
+          <button class="wide-btn ghost" id="btnResetProxy">恢复默认</button>
+        </div>
+        <div class="label">无法自建代理时</div>
+        <p class="note small">工具会依次尝试直连和公共跨域代理（速度较慢、依赖第三方）。最稳的做法是把随包附带的 <code>proxy.php</code> 放到任意 PHP 空间，把地址填到上面，或直接用 <code>node server.js</code> 起服务。</p>
+        <div class="label">关于</div>
+        <p class="note small">只读取公开分享页已下发给浏览器的数据，不绕过任何登录或权限校验。请只处理你有权使用的模型。</p>
+      </div>
+
+    </div>
+  </section>
+
+  <div class="toast" id="toast"></div>
+</div>
+
+<script type="module" src="./app.js"></script>
+</body>
+</html>
