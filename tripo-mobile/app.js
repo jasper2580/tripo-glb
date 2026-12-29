@@ -15,6 +15,17 @@ const DEFAULT_BASE = '/api/';
 const LS_BASE = 'tripo_mobile_proxy_base';
 const LS_HISTORY = 'tripo_mobile_history';
 
+/* 部分浏览器在隐私模式 / 禁用存储时会抛出异常，统一做容错处理 */
+function storageGet(key, fallback = '') {
+  try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; }
+}
+function storageSet(key, value) {
+  try { localStorage.setItem(key, value); return true; } catch { return false; }
+}
+function storageRemove(key) {
+  try { localStorage.removeItem(key); } catch { /* 忽略 */ }
+}
+
 const PUBLIC_PROXIES = [
   (u) => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u),
   (u) => 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(u),
@@ -33,7 +44,7 @@ const state = {
   lastBlob: null,
   lastFilename: '',
   channel: 'checking',
-  base: localStorage.getItem(LS_BASE) || DEFAULT_BASE,
+  base: storageGet(LS_BASE) || DEFAULT_BASE,
 };
 
 /* ---------------- 通用工具 ---------------- */
@@ -66,7 +77,12 @@ function hideLoading() { $('loading').hidden = true; }
 function safeName(extra = '') {
   return ((state.name || 'tripo-model') + extra).replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 56);
 }
-function fmtSize(n) { return (n / 1048576).toFixed(1) + ' MB'; }
+function fmtSize(n) {
+  if (!Number.isFinite(n) || n < 0) return '—';
+  if (n >= 1048576) return (n / 1048576).toFixed(1) + ' MB';
+  if (n >= 1024) return Math.round(n / 1024) + ' KB';
+  return Math.round(n) + ' B';
+}
 function fmtNum(n) { return typeof n === 'number' ? n.toLocaleString('zh-CN') : '—'; }
 
 async function fetchWithTimeout(url, ms = 9000, opts = {}) {
@@ -424,7 +440,7 @@ async function resolveInput(raw) {
     state.cover = cover;
     state.shareUrl = shareUrl;
     state.id = id;
-    addHistory({ id, name, cover, shareUrl, modelUrl: data.model_url, ts: Date.now() });
+    addHistory({ id, name, cover, shareUrl, ts: Date.now() });
     await loadGLB(data.model_url, {
       name, id, cover, shareUrl,
       sub: '正在从 CDN 加载模型到你的手机',
@@ -612,10 +628,13 @@ async function copyText(text, label) {
 
 /* ---------------- 历史记录 ---------------- */
 function getHistory() {
-  try { return JSON.parse(localStorage.getItem(LS_HISTORY) || '[]'); } catch { return []; }
+  try {
+    const list = JSON.parse(storageGet(LS_HISTORY, '[]'));
+    return Array.isArray(list) ? list : [];
+  } catch { return []; }
 }
 function saveHistory(list) {
-  try { localStorage.setItem(LS_HISTORY, JSON.stringify(list.slice(0, 12))); } catch { /* 忽略 */ }
+  storageSet(LS_HISTORY, JSON.stringify(list.slice(0, 12)));
 }
 function addHistory(item) {
   const list = getHistory().filter((x) => x.id !== item.id);
@@ -639,7 +658,7 @@ function renderHistory() {
     const b = document.createElement('b'); b.textContent = it.name || it.id;
     const s = document.createElement('span'); s.textContent = new Date(it.ts).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
     txt.append(b, s);
-    const del = document.createElement('button'); del.className = 'hist-del'; del.textContent = '删除';
+    const del = document.createElement('button'); del.type = 'button'; del.className = 'hist-del'; del.textContent = '删除';
     del.addEventListener('click', (e) => { e.stopPropagation(); saveHistory(getHistory().filter((_, j) => j !== i)); renderHistory(); });
     row.append(thumb, txt, del);
     row.addEventListener('click', () => { $('shareInput').value = it.shareUrl || it.id; closeSheet(); resolveInput(it.shareUrl || it.id); });
@@ -648,17 +667,29 @@ function renderHistory() {
 }
 
 /* ---------------- Bottom Sheet ---------------- */
+let sheetReturnFocus = null;
 function openSheet(pane) {
+  if (!$('sheet').classList.contains('open')) sheetReturnFocus = document.activeElement;
   document.querySelectorAll('.pane').forEach((p) => p.classList.toggle('active', p.dataset.pane === pane));
   document.querySelectorAll('.snav').forEach((t) => t.classList.toggle('active', t.dataset.pane === pane));
   $('sheet').classList.add('open');
   $('sheet').setAttribute('aria-hidden', 'false');
   $('sheetBackdrop').hidden = false;
-  requestAnimationFrame(() => $('sheetBackdrop').classList.add('show'));
+  requestAnimationFrame(() => {
+    $('sheetBackdrop').classList.add('show');
+    $('sheet').focus({ preventScroll: true });
+  });
   const sc = $('sheet').querySelector('.sheet-scroll');
   if (sc) sc.scrollTop = 0;
 }
 function closeSheet() {
+  const wasOpen = $('sheet').classList.contains('open');
+  const restore = sheetReturnFocus;
+  sheetReturnFocus = null;
+  // 先移走焦点再设置 aria-hidden，避免无障碍树警告
+  if (wasOpen && restore && typeof restore.focus === 'function' && document.contains(restore)) {
+    restore.focus({ preventScroll: true });
+  }
   $('sheet').classList.remove('open');
   $('sheet').setAttribute('aria-hidden', 'true');
   $('sheetBackdrop').classList.remove('show');
@@ -674,6 +705,8 @@ function openSidebar() {
   requestAnimationFrame(() => $('sidebarBackdrop').classList.add('show'));
 }
 function closeSidebar() {
+  // 侧边栏隐藏前把焦点移回菜单按钮，避免焦点残留在 aria-hidden 区域内
+  if ($('sidebar').contains(document.activeElement)) $('btnMenu').focus({ preventScroll: true });
   $('btnMenu').classList.remove('open');
   $('btnMenu').setAttribute('aria-expanded', 'false');
   $('sidebar').classList.remove('open');
@@ -692,7 +725,11 @@ document.querySelectorAll('.snav').forEach((btn) => {
     openSheet(pane);
   });
 });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSidebar(); });
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if ($('sheet').classList.contains('open')) closeSheet();
+  else if ($('sidebar').classList.contains('open')) closeSidebar();
+});
 
 $('sheetBackdrop').addEventListener('click', closeSheet);
 // 上滑手势关闭抽屉：拖动手柄向下超过阈值即关闭（支持触摸与鼠标）
@@ -789,13 +826,13 @@ $('btnClearHistory').addEventListener('click', () => { saveHistory([]); renderHi
 
 $('btnTestProxy').addEventListener('click', async () => {
   state.base = $('proxyBase').value.trim() || DEFAULT_BASE;
-  localStorage.setItem(LS_BASE, state.base === DEFAULT_BASE ? '' : state.base);
+  storageSet(LS_BASE, state.base === DEFAULT_BASE ? '' : state.base);
   toast('正在测试通道…');
   await detectChannel();
 });
 $('btnResetProxy').addEventListener('click', async () => {
   state.base = DEFAULT_BASE;
-  localStorage.removeItem(LS_BASE);
+  storageRemove(LS_BASE);
   $('proxyBase').value = '';
   await detectChannel();
   toast('已恢复默认', 'ok');
@@ -817,3 +854,13 @@ $('btnResetProxy').addEventListener('click', async () => {
     detectChannel();
   }
 })();
+
+/* ---------------- PWA ---------------- */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    // 仅在 HTTPS 或 localhost 下生效；局域网 HTTP 访问时注册失败会被静默忽略
+    navigator.serviceWorker.register('./sw.js').catch((err) => {
+      console.warn('Service Worker 注册失败：', err);
+    });
+  });
+}

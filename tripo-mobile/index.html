@@ -18,11 +18,12 @@
 </script>
 </head>
 <body>
+<noscript><div class="noscript">需要启用 JavaScript 才能解析分享链接、预览 3D 模型并导出文件。</div></noscript>
 <div class="app">
 
   <!-- 全屏 3D 舞台 -->
   <div class="stage bg-dark" id="stage">
-    <canvas id="gl"></canvas>
+    <canvas id="gl" role="img" aria-label="3D 模型预览画布"></canvas>
     <div class="vignette"></div>
     <div class="empty-state" id="emptyState">
       <div class="empty-ico">◇</div>
@@ -79,7 +80,7 @@
   <div class="gesture-hint" id="gestureHint" hidden>单指旋转 · 双指缩放</div>
 
   <!-- 加载遮罩 -->
-  <div class="loading" id="loading" hidden>
+  <div class="loading" id="loading" role="status" aria-live="polite" hidden>
     <div class="loading-box">
       <div class="spinner"></div>
       <div class="loading-title" id="loadingTitle">处理中…</div>
@@ -110,7 +111,7 @@
 
   <!-- 底部抽屉 -->
   <div class="sheet-backdrop" id="sheetBackdrop" hidden></div>
-  <section class="sheet" id="sheet" aria-hidden="true">
+  <section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="功能面板" aria-hidden="true" tabindex="-1">
     <div class="sheet-handle" id="sheetHandle"></div>
     <div class="sheet-scroll">
 
@@ -198,7 +199,7 @@
     </div>
   </section>
 
-  <div class="toast" id="toast"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 </div>
 
 <script type="module" src="./app.js"></script>

@@ -18,6 +18,10 @@ const { URL } = require('node:url');
 const ROOT = __dirname;
 const PORT = Number(process.env.PORT || 8788);
 const HOST = process.env.HOST || '0.0.0.0';
+if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
+  console.error('启动失败：PORT 必须是 1-65535 的整数');
+  process.exit(1);
+}
 
 const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 const DETAIL_API = 'https://api-cn.tripo3d.com/v2/studio/project/detail/v3/';
@@ -45,6 +49,7 @@ function cors(res) {
   res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', '*');
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
   // 开发期禁用缓存，避免改完代码后手机浏览器仍用旧的 app.js
   res.setHeader('Cache-Control', 'no-store, max-age=0');
 }
@@ -126,11 +131,16 @@ function serveStatic(res, pathname) {
       'Content-Type': MIME[ext] || 'application/octet-stream',
       'Content-Length': st.size,
     });
-    fs.createReadStream(full).pipe(res);
+    const stream = fs.createReadStream(full);
+    stream.on('error', () => {
+      if (!res.headersSent) fail(res, 500, '文件读取失败');
+      else res.destroy();
+    });
+    stream.pipe(res);
   });
 }
 
-const server = http.createServer((req, res) => {
+function handleRequest(req, res) {
   if (!ALLOWED_METHODS.has(req.method)) {
     res.setHeader('Allow', 'GET, HEAD, OPTIONS');
     return fail(res, 405, '仅支持 GET / HEAD 请求');
@@ -144,6 +154,22 @@ const server = http.createServer((req, res) => {
   if (p === '/api/glb') return void handleGlb(res, u.searchParams.get('url'));
   if (p.startsWith('/api/')) return fail(res, 404, '未知接口');
   serveStatic(res, p);
+}
+
+const server = http.createServer((req, res) => {
+  try {
+    handleRequest(req, res);
+  } catch (e) {
+    console.error('请求处理异常：', e);
+    if (!res.headersSent) fail(res, 400, '请求不合法');
+    else res.destroy();
+  }
+});
+
+server.on('error', (e) => {
+  if (e.code === 'EADDRINUSE') console.error(`启动失败：端口 ${PORT} 已被占用，请通过 PORT 环境变量更换端口`);
+  else console.error('启动失败：', e.message || e);
+  process.exit(1);
 });
 
 server.listen(PORT, HOST, () => {

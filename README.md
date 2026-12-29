@@ -16,7 +16,7 @@
 - **通用标准 GLB 导出**：在浏览器内解码 meshopt 并还原量化属性，产出零扩展的标准 GLB，Blender 等桌面软件可直接打开。
 - **轻量 GLB 下载**：直接取回 CDN 上的原始压缩版模型（约 13 MB），速度最快。
 - **分享与留档**：保存 PNG 预览图、调用系统分享、复制模型直链/原始分享链接、本地历史记录（最近 12 条）。
-- **PWA**：提供 Web App Manifest 与图标，可「添加到主屏幕」全屏使用。
+- **PWA**：提供 Web App Manifest、图标与 Service Worker，可「添加到主屏幕」全屏使用，并在 HTTPS / localhost 下离线复用已缓存的应用壳与资源。
 - **三种部署形态**：Node 单文件服务、PHP 单文件代理、纯静态托管。
 
 ## 快速开始
@@ -66,6 +66,7 @@ tripo-glb/
     ├── app.js                 # 全部前端逻辑（解析 / 渲染 / 导出 / 历史）
     ├── server.js              # 零依赖 Node 服务（静态 + 代理）
     ├── proxy.php              # 单文件 PHP 代理
+    ├── sw.js                  # Service Worker（应用壳网络优先 + 静态资源缓存）
     ├── package.json           # 启动脚本与元数据
     ├── manifest.webmanifest   # PWA 清单
     ├── icon-192.png / icon-512.png
@@ -87,19 +88,19 @@ tripo-glb/
 | `{base}detail?id=<UUID>` | `GET` | 服务端以固定官方地址请求 Tripo3D 详情并透传 JSON |
 | `{base}glb?url=<CDN 直链>` | `GET` | 兜底转发 GLB 二进制，仅放行 Tripo3D 域名白名单 |
 
-安全约定：`detail` 仅接受 36 位 UUID 并由服务端自行拼接官方地址；`glb` 仅放行 `tripo3d.com` / `tripo3d.ai` / `tripo3d.cn` 及其子域名；代理只接受 `GET` / `HEAD` / `OPTIONS`，且**不跟随上游重定向**，避免白名单被重定向绕过。
+安全约定：`detail` 仅接受 36 位 UUID 并由服务端自行拼接官方地址；`glb` 仅放行 `tripo3d.com` / `tripo3d.ai` / `tripo3d.cn` 及其子域名；代理只接受 `GET` / `HEAD` / `OPTIONS`（其余返回 `405`），且**不跟随上游重定向**，避免白名单被重定向绕过；响应统一附加 `X-Content-Type-Options: nosniff` 与 `Referrer-Policy: no-referrer`。
 
 ## 安全与隐私
 
 - 模型文件与导出结果只在手机浏览器内处理，**不会上传到任何服务器**。
 - 代理只转发几 KB 的详情 JSON（以及 CDN 直连失败时兜底转发 GLB），不记录、不落盘。
-- 历史记录仅保存在浏览器 `localStorage`，可随时清空。
+- 历史记录仅保存在浏览器 `localStorage`（模型名称、UUID、封面、分享链接与时间，不保存带签名的 CDN 直链），可随时清空。
 - `server.js` 与 `proxy.php` 默认无鉴权、CORS 开放，仅建议在可信局域网或受控环境下使用；若部署到公网，请在反向代理层增加访问控制、限流与 HTTPS。
 - 纯静态模式在无自建代理时会把官方 API 地址交给第三方公共 CORS 代理，请自行评估隐私与可用性。
 
 ## 文档
 
-- [tripo-mobile/README.md](./tripo-mobile/README.md)：完整使用指南、部署方式、接口说明、安全设计与常见问题。
+- [tripo-mobile/README.md](./tripo-mobile/README.md)：完整使用指南、工作原理、部署方式、接口说明、Service Worker 缓存策略、本地自检、安全设计与常见问题。
 
 ## 参与贡献
 
@@ -108,7 +109,8 @@ tripo-glb/
 1. 保持「零构建、零外部运行时依赖」的原则，前端第三方库统一放入 `tripo-mobile/vendor/`。
 2. 遵循仓库根目录 `.editorconfig` 的格式约定（UTF-8、LF、2 空格缩进；PHP 为 4 空格）。
 3. 修改代理相关代码时同步更新 `server.js` 与 `proxy.php`，并确认未放宽域名白名单。
-4. 在真实手机浏览器中验证触摸交互与导出流程。
+4. 调整缓存策略或预缓存列表时同步更新 `tripo-mobile/sw.js` 中的 `CACHE_VERSION`，避免旧缓存长期残留。
+5. 在真实手机浏览器中验证触摸交互与导出流程，并确认控制台无报错。
 
 ## 免责声明
 

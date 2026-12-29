@@ -267,6 +267,8 @@ body.input-collapsed .info-float{top:calc(env(safe-area-inset-top) + 116px)}
   display:flex;flex-direction:column;
 }
 .sheet.open{transform:translateY(0)}
+.sheet:focus{outline:none}
+.noscript{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;background:#070b11;color:#eaf2fb;font-size:14px;line-height:1.7}
 .sheet-handle{
   width:44px;height:5px;border-radius:5px;background:var(--line-2);margin:10px auto 6px;flex:none;
   cursor:grab;touch-action:none;
