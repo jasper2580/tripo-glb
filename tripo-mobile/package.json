@@ -2,9 +2,29 @@
   "name": "tripo-mobile",
   "version": "1.0.0",
   "private": true,
-  "description": "手机端一键 Tripo3D 分享链接 -> 3D 预览 / GLB 导出工具",
+  "description": "手机端 Tripo3D 分享链接解析、在线 3D 预览与 GLB 导出工具（PWA）",
+  "keywords": [
+    "tripo3d",
+    "glb",
+    "gltf",
+    "threejs",
+    "pwa",
+    "3d-viewer",
+    "mobile"
+  ],
+  "homepage": "https://github.com/jasper2580/tripo-glb#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jasper2580/tripo-glb.git"
+  },
+  "bugs": {
+    "url": "https://github.com/jasper2580/tripo-glb/issues"
+  },
+  "license": "UNLICENSED",
+  "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "check": "node --check server.js"
   },
   "engines": {
     "node": ">=18"

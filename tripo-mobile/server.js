@@ -6,7 +6,8 @@
  *   GET {base}glb?url=<CDN GLB 直链>    -> 原样转发 GLB 二进制（可选，CDN 本身允许跨域）
  *   GET {base}health                    -> {"ok":true,"proxy":true}
  *
- * 安全：detail 只接受 UUID 并自行拼接官方固定地址；glb 只放行 Tripo3D 域名。
+ * 安全：detail 只接受 UUID 并自行拼接官方固定地址；glb 只放行 Tripo3D 域名；
+ *       仅支持 GET / HEAD / OPTIONS，且不跟随上游重定向。
  */
 'use strict';
 const http = require('node:http');
@@ -20,7 +21,8 @@ const HOST = process.env.HOST || '0.0.0.0';
 
 const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 const DETAIL_API = 'https://api-cn.tripo3d.com/v2/studio/project/detail/v3/';
-const ALLOWED_HOSTS = ['tripo3d.com', 'tripo3d.ai', 'tripo3d.cn', 'dehu.vast.todo'];
+const ALLOWED_HOSTS = ['tripo3d.com', 'tripo3d.ai', 'tripo3d.cn'];
+const ALLOWED_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -40,8 +42,9 @@ const MIME = {
 
 function cors(res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', '*');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
   // 开发期禁用缓存，避免改完代码后手机浏览器仍用旧的 app.js
   res.setHeader('Cache-Control', 'no-store, max-age=0');
 }
@@ -67,6 +70,7 @@ async function handleDetail(res, id) {
         'Accept': 'application/json',
         'Referer': 'https://studio.tripo3d.com/',
       },
+      redirect: 'manual',
       signal: AbortSignal.timeout(25000),
     });
     if (!r.ok) return fail(res, 502, `上游返回 HTTP ${r.status}`);
@@ -90,6 +94,7 @@ async function handleGlb(res, rawUrl) {
   try {
     const r = await fetch(u.toString(), {
       headers: { 'User-Agent': 'Mozilla/5.0', 'Referer': 'https://studio.tripo3d.com/' },
+      redirect: 'manual',
       signal: AbortSignal.timeout(120000),
     });
     if (!r.ok) return fail(res, 502, `CDN 返回 HTTP ${r.status}`);
@@ -126,7 +131,11 @@ function serveStatic(res, pathname) {
 }
 
 const server = http.createServer((req, res) => {
-  if (req.method === 'OPTIONS') { res.writeHead(204); cors(res); return res.end(); }
+  if (!ALLOWED_METHODS.has(req.method)) {
+    res.setHeader('Allow', 'GET, HEAD, OPTIONS');
+    return fail(res, 405, '仅支持 GET / HEAD 请求');
+  }
+  if (req.method === 'OPTIONS') { cors(res); res.writeHead(204); return res.end(); }
   const u = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const p = u.pathname;
 

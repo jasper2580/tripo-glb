@@ -12,23 +12,20 @@
  *   GET {base}detail?id=<UUID>    -> 官方详情 JSON
  *   GET {base}glb?url=<CDN直链>   -> 原样转发 GLB 二进制
  *
- * 安全：detail 只接受 UUID 并自行拼接官方固定地址；glb 只放行 Tripo3D 域名。
+ * 安全：detail 只接受 UUID 并自行拼接官方固定地址；glb 只放行 Tripo3D 域名；
+ *       仅支持 GET / HEAD / OPTIONS，且不跟随上游重定向。
  */
 
 declare(strict_types=1);
 
 header('Access-Control-Allow-Origin: *');
-header('Access-Control-Allow-Methods: GET, OPTIONS');
+header('Access-Control-Allow-Methods: GET, HEAD, OPTIONS');
 header('Access-Control-Allow-Headers: *');
 header('Cache-Control: no-cache');
-
-if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
-    http_response_code(204);
-    exit;
-}
+header('X-Content-Type-Options: nosniff');
 
 const DETAIL_API = 'https://api-cn.tripo3d.com/v2/studio/project/detail/v3/';
-const ALLOWED_HOSTS = ['tripo3d.com', 'tripo3d.ai', 'tripo3d.cn', 'dehu.vast.todo'];
+const ALLOWED_HOSTS = ['tripo3d.com', 'tripo3d.ai', 'tripo3d.cn'];
 
 function out_json($data, int $code = 200): void {
     http_response_code($code);
@@ -52,8 +49,7 @@ function http_get(string $url, int $timeout = 30, bool $binary = false): array {
         $ch = curl_init($url);
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_MAXREDIRS      => 3,
+            CURLOPT_FOLLOWLOCATION => false,
             CURLOPT_TIMEOUT        => $timeout,
             CURLOPT_CONNECTTIMEOUT => 12,
             CURLOPT_SSL_VERIFYPEER => true,
@@ -75,8 +71,7 @@ function http_get(string $url, int $timeout = 30, bool $binary = false): array {
             'method'  => 'GET',
             'timeout' => $timeout,
             'header'  => "User-Agent: {$ua}\r\nAccept: */*\r\nReferer: https://studio.tripo3d.com/\r\n",
-            'follow_location' => 1,
-            'max_redirects'   => 3,
+            'follow_location' => 0,
         ],
         'ssl' => ['verify_peer' => true, 'verify_peer_name' => true],
     ]);
@@ -87,6 +82,16 @@ function http_get(string $url, int $timeout = 30, bool $binary = false): array {
     }
     if ($body === false) return [$code ?: 0, '', '请求失败（请检查服务器 allow_url_fopen / 网络出站）'];
     return [$code ?: 200, $body, ''];
+}
+
+$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+if ($method === 'OPTIONS') {
+    http_response_code(204);
+    exit;
+}
+if (!in_array($method, ['GET', 'HEAD'], true)) {
+    header('Allow: GET, HEAD, OPTIONS');
+    out_fail('仅支持 GET / HEAD 请求', 405);
 }
 
 $action = isset($_GET['action']) ? (string) $_GET['action'] : '';

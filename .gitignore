@@ -1,0 +1,16 @@
+# 依赖与日志
+node_modules/
+*.log
+npm-debug.log*
+
+# 环境变量与本地配置
+.env
+.env.*
+!.env.example
+
+# 编辑器 / 系统文件
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
